@@ -1,6 +1,6 @@
 // 대본 필기장 서비스 워커: 앱 파일을 기기에 저장해 두고 오프라인에서도 연다.
 // 앱 파일을 고쳐서 배포할 때는 VERSION을 올려야 기기에 새 파일이 내려간다.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'script-notes-' + VERSION;
 const FILES = [
   './',

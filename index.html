@@ -91,6 +91,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
       <p>PDF 대본에 펜으로 필기하고, 밑줄을 긋고, 형광펜을 칠하세요. 필기는 이 기기의 브라우저에 자동 저장되고, 필기를 합친 PDF로 내보낼 수 있어요.</p>
       <button class="b pri big" id="openBtn">PDF 대본 열기</button>
       <p class="hint">파일을 이 창에 끌어다 놓아도 돼요. 펜 전용 모드에서는 손가락으로 스크롤하고, 두 손가락으로 확대해요.</p>
+      <p class="hint hidden" id="offReady">✓ 오프라인 준비 완료: 이제 인터넷 없이도 열 수 있어요.</p>
     </div>
   </div>
   <section id="recentWrap" class="hidden">
@@ -643,6 +644,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e));
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('새 버전을 받았어요. 앱을 다시 열면 적용돼요'); });
+  navigator.serviceWorker.ready.then(() => caches.match('vendor/pdf.worker.min.js')).then(r => { if (r) $('#offReady').classList.remove('hidden'); }).catch(() => {});
 }
 // 저장 공간이 부족할 때 브라우저가 필기를 지우지 않도록 요청
 if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});

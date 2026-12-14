@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>대본 필기장</title>
+<meta name="description" content="PDF 대본에 펜으로 필기하고 밑줄과 형광펜을 긋는 가벼운 웹앱. 필기는 브라우저에 자동 저장되고, 필기를 합친 PDF로 내보낼 수 있다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#16262f);--ink:light-dark(#13242e,#e8efe9);--line:light-dark(#d5dccf,#2a3d48);--soft:light-dark(#e6ece0,#22343e);--mute:light-dark(#4d5f68,#9fb1b9);--acc:#d6127e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;word-break:keep-all;background:var(--sea);color:var(--ink);font:16px/1.5 Overpass,Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{position:fixed;inset:0 0 auto 0;height:56px;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--land);border-bottom:1px solid var(--line);z-index:5}
+#top h1{font-size:17px;font-weight:800;margin:0 6px 0 4px;white-space:nowrap}
+#name{flex:1;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status{font-size:13px;color:var(--mute);white-space:nowrap}
+.b{height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--land);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:15px;white-space:nowrap}
+.b:disabled{opacity:.35;cursor:default}
+.b.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:800}
+@media(max-width:640px){#top h1,#status,.b .t{display:none}}
+</style>
+<header id="top">
+  <button class="b hidden" id="homeBtn" aria-label="대본 목록"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="t">목록</span></button>
+  <h1>대본 필기장</h1>
+  <span id="name"></span>
+  <span id="status"></span>
+  <button class="b hidden" id="undo" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="b hidden" id="redo" aria-label="다시 하기" title="다시 하기 (Ctrl+Y)" disabled><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <button class="b pri hidden" id="exp" aria-label="PDF로 내보내기" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span class="t">PDF 내보내기</span></button>
+  <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+</header>
+
+<style>
+#home{position:fixed;top:56px;left:0;right:0;bottom:0;overflow:auto}
+.hero{max-width:1100px;margin:0 auto;padding:32px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:36px;align-items:center}
+.art{width:100%;max-height:62vh;display:block;filter:drop-shadow(0 10px 24px rgba(13,28,36,.18))}
+.hero h2{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 16px}
+.hero p{margin:0 0 22px;max-width:34em}
+.big{height:56px;padding:0 26px;font-size:17px}
+.hint{font-size:14px;color:var(--mute);margin:14px 0 0}
+#recentWrap{max-width:1100px;margin:0 auto;padding:0 20px 48px}
+#recentWrap h3{font-size:18px;margin:0 0 10px}
+#recent{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#recent li{display:flex;gap:8px;align-items:center;background:var(--land);border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 0}
+.rec{flex:1;text-align:left;background:none;border:0;padding:6px 14px;display:grid;cursor:pointer;min-height:44px}
+.rec strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec span{font-size:13px;color:var(--mute)}
+@media(max-width:720px){.hero{grid-template-columns:minmax(0,1fr);gap:20px;padding-top:20px}.art{max-height:36vh}}
+</style>
+<main id="home">
+  <div class="hero">
+    <svg class="art" viewBox="0 0 360 440" role="img" aria-label="형광펜, 밑줄, 손글씨 표시가 있는 대본 페이지">
+      <rect x="30" y="16" width="300" height="408" rx="4" fill="#fff"/>
+      <g fill="#13242e">
+        <rect x="62" y="56" width="70" height="9" rx="2"/><rect x="62" y="76" width="220" height="6" rx="2" opacity=".5"/><rect x="62" y="92" width="190" height="6" rx="2" opacity=".5"/>
+        <rect x="62" y="130" width="60" height="9" rx="2"/><rect x="62" y="150" width="230" height="6" rx="2" opacity=".5"/><rect x="62" y="166" width="200" height="6" rx="2" opacity=".5"/><rect x="62" y="182" width="150" height="6" rx="2" opacity=".5"/>
+        <rect x="62" y="220" width="80" height="9" rx="2"/><rect x="62" y="240" width="215" height="6" rx="2" opacity=".5"/><rect x="62" y="256" width="180" height="6" rx="2" opacity=".5"/>
+        <rect x="62" y="294" width="64" height="9" rx="2"/><rect x="62" y="314" width="226" height="6" rx="2" opacity=".5"/><rect x="62" y="330" width="120" height="6" rx="2" opacity=".5"/>
+        <rect x="62" y="368" width="72" height="9" rx="2"/><rect x="62" y="388" width="200" height="6" rx="2" opacity=".5"/>
+      </g>
+      <rect x="58" y="144" width="238" height="18" fill="#ffd400" opacity=".5" style="mix-blend-mode:multiply"/>
+      <rect x="58" y="160" width="208" height="18" fill="#ffd400" opacity=".5" style="mix-blend-mode:multiply"/>
+      <path d="M62 267H244" stroke="#d6127e" stroke-width="3" stroke-linecap="round"/>
+      <g fill="none" stroke="#1f5fd6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m218 179 6 12 6-12"/><path d="M300 236c10 6 10 22-2 30"/><path d="M150 122c8-6 20-8 34-2"/><ellipse cx="96" cy="333" rx="40" ry="13"/>
+      </g>
+      <text x="236" y="195" fill="#1f5fd6" font-size="15" font-weight="800">숨</text>
+    </svg>
+    <div>
+      <h2>대본을 열고 바로 쓰세요</h2>
+      <p>PDF 대본에 펜으로 필기하고, 밑줄을 긋고, 형광펜을 칠하세요. 필기는 이 기기의 브라우저에 자동 저장되고, 필기를 합친 PDF로 내보낼 수 있어요.</p>
+      <button class="b pri big" id="openBtn">PDF 대본 열기</button>
+      <p class="hint">파일을 이 창에 끌어다 놓아도 돼요. 펜 전용 모드에서는 손가락으로 스크롤하고, 두 손가락으로 확대해요.</p>
+    </div>
+  </div>
+  <section id="recentWrap" class="hidden">
+    <h3>최근 대본</h3>
+    <ul id="recent"></ul>
+  </section>
+</main>
+
+<style>
+#view{position:fixed;top:56px;left:0;right:0;bottom:0;overflow:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair}
+#view[data-tool=hand]{cursor:grab}#view.panning{cursor:grabbing}#view[data-tool=er]{cursor:cell}
+#pages{display:flex;flex-direction:column;align-items:center;gap:30px;padding:18px 16px 170px;width:max-content;min-width:100%}
+.page{position:relative;background:#fff;flex:none;box-shadow:0 1px 3px rgba(19,36,46,.25),0 6px 20px rgba(19,36,46,.12)}
+.page canvas{position:absolute;inset:0;width:100%;height:100%}
+.page .hl{opacity:.45;mix-blend-mode:multiply}
+.pn{position:absolute;right:0;bottom:-24px;font-size:13px;color:var(--mute)}
+</style>
+<div id="view" class="hidden"><div id="pages"></div></div>
+
+<style>
+#dock{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:6px;background:var(--land);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 28px rgba(13,28,36,.22);width:max-content;max-width:calc(100% - 16px);z-index:5}
+.grp{display:flex;align-items:center;gap:2px;padding:0 4px;flex:none}
+.tool{width:56px;height:54px;border:0;border-radius:12px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:13px;cursor:pointer}
+.tool[aria-pressed=true]{background:var(--acc);color:#fff}
+.sw{width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.sw::after{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.sw[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+.sz{width:40px;height:44px;border:0;background:none;border-radius:10px;display:grid;place-items:center;cursor:pointer}
+.sz::after{content:"";width:var(--s);height:var(--s);border-radius:50%;background:var(--c)}
+.sz[aria-pressed=true]{background:var(--soft)}
+.tg[aria-pressed=true]{background:var(--ink);color:var(--land);border-color:var(--ink)}
+#zv{font-size:13px;width:46px;text-align:center}
+.sep{width:1px;height:36px;background:var(--line);flex:none}
+#toast{position:fixed;left:50%;top:68px;transform:translate(-50%,-8px);background:var(--ink);color:var(--land);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:calc(100% - 32px)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<nav id="dock" class="hidden" aria-label="필기 도구">
+  <div class="grp" id="tools">
+    <button class="tool" data-t="pen"><svg class="i" viewBox="0 0 24 24"><path d="m4 20 4-1 11-11-3-3L5 16z"/></svg>펜</button>
+    <button class="tool" data-t="hl"><svg class="i" viewBox="0 0 24 24"><path d="m9 15-3 3h5l1-1m-3-2 8-8 3 3-8 8zM4 21h16"/></svg>형광펜</button>
+    <button class="tool" data-t="ul"><svg class="i" viewBox="0 0 24 24"><path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/></svg>밑줄</button>
+    <button class="tool" data-t="er"><svg class="i" viewBox="0 0 24 24"><path d="M8 20h12M4.5 15.5l9-9 5 5-6.5 6.5H8z"/></svg>지우개</button>
+    <button class="tool" data-t="hand"><svg class="i" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-7.5a1.5 1.5 0 0 1 3 0V12m0-6a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 14.5a1.6 1.6 0 0 1 2.6-1.8L8 14"/></svg>이동</button>
+  </div>
+  <span class="sep"></span>
+  <div class="grp" id="colors"></div>
+  <div class="grp" id="sizes"></div>
+  <span class="sep"></span>
+  <div class="grp"><button class="b tg" id="penOnly" title="켜면 손가락은 스크롤과 확대만 해요">펜 전용</button></div>
+  <div class="grp">
+    <button class="b" id="zout" aria-label="축소"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <span id="zv">100%</span>
+    <button class="b" id="zin" aria-label="확대"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+</nav>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const view = $('#view'), pagesEl = $('#pages'), home = $('#home'), dock = $('#dock');
+
+// ---------- 도구 설정 ----------
+// 굵기는 페이지 너비를 1로 둔 단위
+const TOOLS = {
+  pen: { c: ['#13242e', '#d7263d', '#1f5fd6'], w: [.0018, .0028, .0045] },
+  hl:  { c: ['#ffd400', '#7be07b', '#ff8fc6', '#7cd3ff'], w: [.012, .02, .03] },
+  ul:  { c: ['#d7263d', '#13242e', '#1f5fd6'], w: [.0018, .003, .0045] }
+};
+const st = { tool: 'pen', pen: { c: 0, w: 1 }, hl: { c: 0, w: 1 }, ul: { c: 0, w: 1 }, penOnly: true };
+try { const s = JSON.parse(localStorage.getItem('sn-ui') || '{}'); for (const k in st) if (k in s) st[k] = s[k]; } catch (e) {}
+if (!['pen', 'hl', 'ul', 'er', 'hand'].includes(st.tool)) st.tool = 'pen';
+for (const t in TOOLS) { const c = st[t]; if (!c || !(c.c in TOOLS[t].c) || !(c.w in TOOLS[t].w)) st[t] = { c: 0, w: 1 }; }
+const saveUi = () => { try { localStorage.setItem('sn-ui', JSON.stringify(st)); } catch (e) {} };
+
+// ---------- 상태 ----------
+let pdf = null, doc = null, info = [], S = [], undoS = [], redoS = [], zoom = 1, pageEls = [], io = null;
+const visible = new Set();
+const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
+
+let tT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), 2800); }
+function setStatus(m) { $('#status').textContent = m; }
+
+// ---------- IndexedDB (files: PDF 원본, notes: 필기) ----------
+const DB = { db: null };
+DB.open = () => new Promise(res => {
+  try {
+    const r = indexedDB.open('script-notes', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('files', { keyPath: 'key' }); d.createObjectStore('notes', { keyPath: 'key' }); };
+    r.onsuccess = () => { DB.db = r.result; res(); };
+    r.onerror = () => res();
+  } catch (e) { res(); }
+});
+const req = (store, mode, fn) => new Promise((res, rej) => {
+  if (!DB.db) return rej(new Error('no db'));
+  try { const q = fn(DB.db.transaction(store, mode).objectStore(store)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }
+  catch (e) { rej(e); }
+});
+const dbGet = (s, k) => req(s, 'readonly', o => o.get(k));
+const dbPut = (s, v) => req(s, 'readwrite', o => o.put(v));
+const dbDel = (s, k) => req(s, 'readwrite', o => o.delete(k));
+const dbAll = s => req(s, 'readonly', o => o.getAll());
+
+const fmt = t => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+async function showRecent() {
+  let list = [];
+  try { list = await dbAll('notes'); } catch (e) {}
+  list.sort((a, b) => b.updated - a.updated);
+  $('#recentWrap').classList.toggle('hidden', !list.length);
+  $('#recent').replaceChildren(...list.map(n => {
+    const li = document.createElement('li');
+    const open = document.createElement('button'); open.className = 'rec';
+    const t = document.createElement('strong'); t.textContent = n.name;
+    const m = document.createElement('span');
+    const cnt = (n.strokes || []).reduce((a, x) => a + (x ? x.length : 0), 0);
+    m.textContent = `${n.pages || '?'}쪽 · 필기 ${cnt}개 · ${fmt(n.updated)}`;
+    open.append(t, m); open.onclick = () => openSaved(n.key);
+    const del = document.createElement('button'); del.className = 'b'; del.textContent = '삭제';
+    del.onclick = async () => {
+      if (del.dataset.ok) { try { await dbDel('notes', n.key); await dbDel('files', n.key); } catch (e) {} showRecent(); }
+      else { del.dataset.ok = 1; del.textContent = '정말 삭제?'; setTimeout(() => { if (del.isConnected) { delete del.dataset.ok; del.textContent = '삭제'; } }, 3000); }
+    };
+    li.append(open, del); return li;
+  }));
+}
+
+// ---------- 저장 ----------
+let svT = 0;
+async function writeNow() {
+  if (!doc) return;
+  try { await dbPut('notes', { key: doc.key, name: doc.name, pages: info.length, strokes: S, updated: Date.now() }); setStatus('자동 저장됨'); }
+  catch (e) { setStatus('자동 저장 안 됨'); }
+}
+function save() { clearTimeout(svT); setStatus('저장 중…'); svT = setTimeout(() => { svT = 0; writeNow(); }, 600); }
+async function flush() { if (svT) { clearTimeout(svT); svT = 0; await writeNow(); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+addEventListener('pagehide', flush);
+
+// ---------- 열기 ----------
+async function openFile(f) {
+  if (!f) return;
+  if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('PDF 파일만 열 수 있어요'); return; }
+  const buf = await f.arrayBuffer(), key = f.name + '|' + f.size;
+  let saved = null; try { saved = await dbGet('notes', key); } catch (e) {}
+  try { await dbPut('files', { key, bytes: buf.slice(0) }); } catch (e) {}
+  await load({ key, name: f.name, bytes: buf }, saved && saved.strokes);
+}
+async function openSaved(key) {
+  let f, n; try { [f, n] = await Promise.all([dbGet('files', key), dbGet('notes', key)]); } catch (e) {}
+  if (!f) { toast('저장된 파일을 찾지 못했어요'); return; }
+  await load({ key, name: (n && n.name) || key.split('|')[0], bytes: f.bytes }, n && n.strokes);
+}
+async function load(d, strokes) {
+  if (typeof pdfjsLib === 'undefined') { toast('PDF 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요'); return; }
+  await flush();
+  setStatus('여는 중…');
+  try {
+    const p = await pdfjsLib.getDocument({ data: new Uint8Array(d.bytes.slice(0)) }).promise;
+    closeDoc();
+    pdf = p; doc = d; info = [];
+    for (let i = 1; i <= pdf.numPages; i++) { const v = (await pdf.getPage(i)).getViewport({ scale: 1 }); info.push({ w: v.width, h: v.height }); }
+    S = info.map((_, i) => Array.isArray(strokes && strokes[i]) ? strokes[i] : []);
+    undoS = []; redoS = []; zoom = 1;
+    $('#name').textContent = d.name;
+    home.classList.add('hidden'); view.classList.remove('hidden'); dock.classList.remove('hidden');
+    ['#homeBtn', '#undo', '#redo', '#exp'].forEach(s => $(s).classList.remove('hidden')); $('#exp').disabled = false;
+    build(); view.scrollTo(0, 0); updUR();
+    setStatus(DB.db ? '자동 저장 켜짐' : '자동 저장 안 됨');
+    if (!strokes) save();
+  } catch (e) { console.error(e); setStatus(''); toast('PDF를 열지 못했어요: ' + (e.message || e)); }
+}
+function closeDoc() {
+  if (io) io.disconnect(); io = null; visible.clear();
+  pageEls.forEach(p => p.task && p.task.cancel()); pageEls = []; pagesEl.replaceChildren();
+  if (pdf) pdf.destroy(); pdf = null; doc = null;
+}
+async function showHome() {
+  await flush(); closeDoc();
+  view.classList.add('hidden'); dock.classList.add('hidden'); home.classList.remove('hidden');
+  ['#homeBtn', '#undo', '#redo', '#exp'].forEach(s => $(s).classList.add('hidden')); $('#name').textContent = ''; setStatus('');
+  undoS = []; redoS = []; updUR(); $('#exp').disabled = true;
+  showRecent();
+}
+
+// ---------- 페이지 배치와 렌더링 ----------
+function build() {
+  pageEls = info.map((_, i) => {
+    const el = document.createElement('div'); el.className = 'page'; el.dataset.i = i;
+    const c = ['pdf', 'hl', 'ink'].map(n => { const x = document.createElement('canvas'); x.className = n; return x; });
+    const pn = document.createElement('span'); pn.className = 'pn'; pn.textContent = i + 1;
+    el.append(...c, pn); pagesEl.append(el);
+    return { el, pdf: c[0], hl: c[1], ink: c[2], done: false, task: null, css: 0, gen: 0 };
+  });
+  layout();
+  io = new IntersectionObserver(es => {
+    for (const e of es) { const i = +e.target.dataset.i; if (e.isIntersecting) { visible.add(i); render(i); } else { visible.delete(i); free(i); } }
+  }, { root: view, rootMargin: '120% 0px' });
+  pageEls.forEach(p => io.observe(p.el));
+}
+const fitW = () => Math.max(240, Math.min(view.clientWidth - 32, 980));
+function layout() {
+  const W = Math.round(fitW() * zoom);
+  pageEls.forEach((p, i) => { p.css = W; p.el.style.width = W + 'px'; p.el.style.height = Math.round(W * info[i].h / info[i].w) + 'px'; });
+  $('#zv').textContent = Math.round(zoom * 100) + '%';
+}
+function free(i) {
+  const p = pageEls[i]; if (!p) return;
+  p.gen++; if (p.task) p.task.cancel(); p.task = null; p.done = false;
+  for (const c of [p.pdf, p.hl, p.ink]) { c.width = 0; c.height = 0; }
+}
+async function render(i) {
+  const p = pageEls[i]; if (!p || p.done) return;
+  p.done = true; const g = ++p.gen;
+  const W = p.css, H = Math.round(W * info[i].h / info[i].w), r = DPR();
+  const cw = Math.round(W * r), ch = Math.round(H * r);
+  for (const c of [p.hl, p.ink]) { c.width = cw; c.height = ch; }
+  drawLayers(i);
+  try {
+    const pg = await pdf.getPage(i + 1); if (p.gen !== g) return;
+    const off = document.createElement('canvas'); off.width = cw; off.height = ch;
+    p.task = pg.render({ canvasContext: off.getContext('2d'), viewport: pg.getViewport({ scale: cw / info[i].w }) });
+    await p.task.promise; p.task = null; if (p.gen !== g) return;
+    p.pdf.width = cw; p.pdf.height = ch; p.pdf.getContext('2d').drawImage(off, 0, 0);
+  } catch (e) { if (!e || e.name !== 'RenderingCancelledException') console.error(e); }
+}
+let rrT;
+function rerender() {
+  clearTimeout(rrT);
+  rrT = setTimeout(() => { pageEls.forEach(p => { p.gen++; if (p.task) p.task.cancel(); p.task = null; p.done = false; }); visible.forEach(render); }, 150);
+}
+function setZoom(z, a) {
+  z = Math.min(4, Math.max(.5, Math.round(z * 100) / 100));
+  if (!pageEls.length || z === zoom) return;
+  if (!a) { a = { sx: view.clientWidth / 2, sy: view.clientHeight / 2 }; a.ox = view.scrollLeft + a.sx; a.oy = view.scrollTop + a.sy; }
+  const r = z / zoom; zoom = z; layout();
+  view.scrollLeft = a.ox * r - a.sx; view.scrollTop = a.oy * r - a.sy;
+  rerender();
+}
+addEventListener('resize', () => { if (pageEls.length) { layout(); rerender(); } });
+
+// ---------- 그리기 ----------
+const pw = p => .35 + (p || .5);
+function drawStroke(c, s, k) {
+  const P = s.p; if (!P.length) return;
+  c.strokeStyle = c.fillStyle = s.c; c.lineJoin = 'round';
+  if (s.t === 'pen') {
+    c.lineCap = 'round';
+    if (P.length === 1) { c.beginPath(); c.arc(P[0][0] * k, P[0][1] * k, s.w * k * pw(P[0][2]) / 2, 0, 7); c.fill(); return; }
+    for (let j = 1; j < P.length; j++) {
+      c.lineWidth = s.w * k * pw(P[j][2]);
+      c.beginPath(); c.moveTo(P[j - 1][0] * k, P[j - 1][1] * k); c.lineTo(P[j][0] * k, P[j][1] * k); c.stroke();
+    }
+  } else {
+    c.lineCap = s.t === 'hl' ? 'butt' : 'round'; c.lineWidth = s.w * k;
+    c.beginPath(); c.moveTo(P[0][0] * k, P[0][1] * k);
+    if (P.length === 1) c.lineTo(P[0][0] * k + 1, P[0][1] * k);
+    for (let j = 1; j < P.length; j++) c.lineTo(P[j][0] * k, P[j][1] * k);
+    c.stroke();
+  }
+}
+function drawLayers(i, live) {
+  const p = pageEls[i]; if (!p || !p.ink.width) return;
+  const k = p.ink.width, h = p.hl.getContext('2d'), n = p.ink.getContext('2d');
+  h.clearRect(0, 0, k, p.hl.height); n.clearRect(0, 0, k, p.ink.height);
+  const all = live ? [...S[i], live] : S[i];
+  for (const s of all) drawStroke(s.t === 'hl' ? h : n, s, k);
+}
+// 밑줄 미리보기: 시작점 높이로 수평선
+const preview = s => s.t === 'ul' ? { ...s, p: [s.p[0], [s.p[s.p.length - 1][0], s.p[0][1]]] } : s;
+function finalize(s) {
+  const P = s.p;
+  if (s.t === 'pen') return s;
+  if (s.t === 'ul') { const y = P[0][1]; s.p = [[P[0][0], y], [P[P.length - 1][0], y]]; return s; }
+  // 형광펜: 거의 가로로 그었으면 수평으로 펴기
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ys = 0;
+  for (const q of P) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); ys += q[1]; }
+  if (P.length > 1 && y1 - y0 < s.w * 1.5 && x1 - x0 > (y1 - y0) * 3) { const y = ys / P.length; s.p = [[P[0][0], y], [P[P.length - 1][0], y]]; }
+  else s.p = P.map(q => [q[0], q[1]]);
+  return s;
+}
+const r4 = v => Math.round(v * 1e4) / 1e4;
+function loc(e, i) { const r = pageEls[i].el.getBoundingClientRect(); return [r4((e.clientX - r.left) / r.width), r4((e.clientY - r.top) / r.width), Math.round((e.pressure || .5) * 100) / 100]; }
+
+function segD(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  let t = L ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+function hits(s, q, r) {
+  const P = s.p, R = r + s.w / 2;
+  if (P.length === 1) return Math.hypot(P[0][0] - q[0], P[0][1] - q[1]) < R;
+  for (let j = 1; j < P.length; j++) if (segD(q, P[j - 1], P[j]) < R) return true;
+  return false;
+}
+function eraseAt(ev) {
+  const el = document.elementFromPoint(ev.clientX, ev.clientY), pe = el && el.closest && el.closest('.page'); if (!pe) return;
+  const i = +pe.dataset.i, q = loc(ev, i), r = 14 / pageEls[i].css; let hit = false;
+  S[i] = S[i].filter(s => { if (hits(s, q, r)) { drawing.removed.push({ pg: i, s }); hit = true; return false; } return true; });
+  if (hit) drawLayers(i);
+}
+
+// ---------- 포인터 입력 ----------
+const ptrs = new Map();
+let drawing = null, pan = null, pinch = null, inertia = 0;
+
+function startDraw(e, i) {
+  const penEraser = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32));
+  const tool = penEraser ? 'er' : st.tool;
+  if (tool === 'er') { drawing = { id: e.pointerId, er: true, removed: [] }; eraseAt(e); return; }
+  const T = TOOLS[tool], cfg = st[tool];
+  const s = { t: tool, c: T.c[cfg.c], w: T.w[cfg.w], p: [loc(e, i)] };
+  drawing = { id: e.pointerId, pg: i, s };
+  if (tool === 'pen') { const p = pageEls[i]; if (p.ink.width) drawStroke(p.ink.getContext('2d'), s, p.ink.width); }
+  else drawLayers(i, preview(s));
+}
+function cancelDraw() {
+  if (!drawing) return;
+  const d = drawing; drawing = null;
+  if (d.er) { if (d.removed.length) push({ a: 'del', list: d.removed }); }
+  else drawLayers(d.pg);
+}
+function startPan(e) { pan = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: 0, vy: 0, t: performance.now() }; view.classList.add('panning'); }
+function movePan(e) {
+  const now = performance.now(), dx = e.clientX - pan.x, dy = e.clientY - pan.y, dt = Math.max(1, now - pan.t);
+  view.scrollLeft -= dx; view.scrollTop -= dy;
+  pan.vx = .8 * dx / dt + .2 * pan.vx; pan.vy = .8 * dy / dt + .2 * pan.vy; pan.x = e.clientX; pan.y = e.clientY; pan.t = now;
+}
+function endPan() {
+  let { vx, vy, t } = pan; pan = null; view.classList.remove('panning');
+  if (performance.now() - t > 80 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let last = performance.now();
+  const step = now => { const dt = now - last; last = now; view.scrollLeft -= vx * dt; view.scrollTop -= vy * dt; const f = Math.pow(.995, dt); vx *= f; vy *= f; if (Math.hypot(vx, vy) > .02) inertia = requestAnimationFrame(step); };
+  inertia = requestAnimationFrame(step);
+}
+function two() { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+function startPinch() {
+  cancelDraw(); pan = null; view.classList.remove('panning');
+  const t = two(), r = view.getBoundingClientRect();
+  const ox = t.x - r.left + view.scrollLeft, oy = t.y - r.top + view.scrollTop;
+  pinch = { d0: t.d, x0: t.x, y0: t.y, z: zoom, ox, oy, left: r.left, top: r.top };
+  pagesEl.style.transformOrigin = `${ox}px ${oy}px`;
+}
+function movePinch() {
+  const t = two(); pinch.z = Math.min(4, Math.max(.5, zoom * t.d / pinch.d0)); pinch.x = t.x; pinch.y = t.y;
+  pagesEl.style.transform = `translate(${t.x - pinch.x0}px,${t.y - pinch.y0}px) scale(${pinch.z / zoom})`;
+}
+function endPinch() {
+  const p = pinch; pinch = null; pagesEl.style.transform = '';
+  const sx = (p.x ?? p.x0) - p.left, sy = (p.y ?? p.y0) - p.top;
+  setZoom(p.z, { ox: p.ox, oy: p.oy, sx, sy });
+}
+
+view.addEventListener('pointerdown', e => {
+  if (!pdf) return;
+  cancelAnimationFrame(inertia);
+  const touch = e.pointerType === 'touch';
+  if (touch) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touch && ptrs.size === 2) { startPinch(); return; }
+  if (ptrs.size > 2 || pinch) return;
+  if (drawing || pan) return;
+  try { view.setPointerCapture(e.pointerId); } catch (_) {}
+  if (st.tool === 'hand' || (touch && st.penOnly) || e.button === 1) { startPan(e); return; }
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const pe = e.target.closest && e.target.closest('.page');
+  if (!pe) { startPan(e); return; }
+  startDraw(e, +pe.dataset.i);
+});
+view.addEventListener('pointermove', e => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch) { if (ptrs.size >= 2) movePinch(); return; }
+  if (pan && pan.id === e.pointerId) { movePan(e); return; }
+  if (!drawing || drawing.id !== e.pointerId) return;
+  const co = e.getCoalescedEvents ? e.getCoalescedEvents() : []; const list = co.length ? co : [e];
+  if (drawing.er) { for (const ev of list) eraseAt(ev); return; }
+  const s = drawing.s, p = pageEls[drawing.pg];
+  for (const ev of list) {
+    const q = loc(ev, drawing.pg), L = s.p[s.p.length - 1];
+    if (Math.hypot(q[0] - L[0], q[1] - L[1]) < .0008) continue;
+    s.p.push(q);
+    if (s.t === 'pen' && p.ink.width) drawStroke(p.ink.getContext('2d'), { ...s, p: [L, q] }, p.ink.width);
+  }
+  if (s.t !== 'pen') drawLayers(drawing.pg, preview(s));
+});
+function up(e) {
+  ptrs.delete(e.pointerId);
+  if (pinch) { if (ptrs.size < 2) endPinch(); return; }
+  if (pan && pan.id === e.pointerId) { endPan(); return; }
+  if (!drawing || drawing.id !== e.pointerId) return;
+  if (e.type === 'pointercancel' && !drawing.er) { cancelDraw(); return; }
+  const d = drawing; drawing = null;
+  if (d.er) { if (d.removed.length) push({ a: 'del', list: d.removed }); return; }
+  const s = finalize(d.s);
+  S[d.pg].push(s); push({ a: 'add', pg: d.pg, s }); drawLayers(d.pg);
+}
+view.addEventListener('pointerup', up);
+view.addEventListener('pointercancel', up);
+view.addEventListener('contextmenu', e => e.preventDefault());
+view.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return; e.preventDefault();
+  const r = view.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  setZoom(zoom * Math.exp(-e.deltaY * .002), { sx, sy, ox: view.scrollLeft + sx, oy: view.scrollTop + sy });
+}, { passive: false });
+
+// ---------- 되돌리기 ----------
+function updUR() { $('#undo').disabled = !undoS.length; $('#redo').disabled = !redoS.length; }
+function push(x) { undoS.push(x); if (undoS.length > 300) undoS.shift(); redoS = []; updUR(); save(); }
+function apply(x, back) {
+  if (x.a === 'add') { if (back) S[x.pg] = S[x.pg].filter(s => s !== x.s); else S[x.pg].push(x.s); drawLayers(x.pg); return; }
+  const pgs = new Set(x.list.map(o => o.pg));
+  if (back) x.list.forEach(o => S[o.pg].push(o.s));
+  else { const gone = new Set(x.list.map(o => o.s)); pgs.forEach(g => { S[g] = S[g].filter(s => !gone.has(s)); }); }
+  pgs.forEach(g => drawLayers(g));
+}
+function undo() { const x = undoS.pop(); if (!x) return; apply(x, true); redoS.push(x); updUR(); save(); }
+function redo() { const x = redoS.pop(); if (!x) return; apply(x, false); undoS.push(x); updUR(); save(); }
+
+// ---------- 내보내기 ----------
+function placeImage(pg, img, b, rot, o) {
+  const w = b.width, h = b.height;
+  const m = { 0: [b.x, b.y, w, h], 90: [b.x + w, b.y, h, w], 180: [b.x + w, b.y + h, w, h], 270: [b.x, b.y + h, h, w] }[rot] || [b.x, b.y, w, h];
+  pg.drawImage(img, { x: m[0], y: m[1], width: m[2], height: m[3], rotate: PDFLib.degrees(rot), ...o });
+}
+const canvasPng = c => new Promise((res, rej) => c.toBlob(b => b ? b.arrayBuffer().then(res, rej) : rej(new Error('PNG 변환 실패')), 'image/png'));
+async function buildPdf() {
+  const out = await PDFLib.PDFDocument.load(doc.bytes.slice(0), { ignoreEncryption: true });
+  const pages = out.getPages();
+  for (let i = 0; i < pages.length; i++) {
+    if (!S[i] || !S[i].length) continue;
+    const pg = pages[i], box = pg.getCropBox(), rot = ((pg.getRotation().angle % 360) + 360) % 360;
+    const W = Math.round(Math.min(2400, info[i].w * 3)), H = Math.round(W * info[i].h / info[i].w);
+    for (const layer of ['hl', 'ink']) {
+      const list = S[i].filter(s => (s.t === 'hl') === (layer === 'hl')); if (!list.length) continue;
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d'); list.forEach(s => drawStroke(x, s, W));
+      const png = await out.embedPng(await canvasPng(c));
+      placeImage(pg, png, box, rot, layer === 'hl' ? { opacity: .45, blendMode: PDFLib.BlendMode.Multiply } : {});
+      c.width = c.height = 0;
+    }
+  }
+  return out.save();
+}
+async function exportPdf() {
+  if (!doc) return;
+  if (typeof PDFLib === 'undefined') { toast('내보내기 라이브러리를 불러오지 못했어요'); return; }
+  const btn = $('#exp'); btn.disabled = true; setStatus('PDF 만드는 중…');
+  try {
+    const bytes = await buildPdf();
+    const name = doc.name.replace(/\.pdf$/i, '') + '_필기.pdf';
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('내보냈어요: ' + name);
+  } catch (e) { console.error(e); toast('내보내지 못했어요: ' + (e.message || e)); }
+  finally { btn.disabled = false; setStatus('자동 저장됨'); }
+}
+
+// ---------- 도구 막대 ----------
+const toolBtns = [...document.querySelectorAll('#tools .tool')];
+function ui() {
+  toolBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.t === st.tool));
+  const T = TOOLS[st.tool], cfg = st[st.tool];
+  $('#colors').classList.toggle('hidden', !T); $('#sizes').classList.toggle('hidden', !T);
+  if (T) {
+    $('#colors').replaceChildren(...T.c.map((c, j) => {
+      const b = document.createElement('button'); b.className = 'sw'; b.setAttribute('aria-label', '색 ' + (j + 1));
+      b.setAttribute('aria-pressed', j === cfg.c); b.style.setProperty('--c', c);
+      b.onclick = () => { cfg.c = j; saveUi(); ui(); }; return b;
+    }));
+    const dots = st.tool === 'hl' ? [9, 14, 19] : [4, 7, 11];
+    $('#sizes').replaceChildren(...T.w.map((_, j) => {
+      const b = document.createElement('button'); b.className = 'sz'; b.setAttribute('aria-label', ['얇게', '보통', '굵게'][j]);
+      b.setAttribute('aria-pressed', j === cfg.w); b.style.setProperty('--s', dots[j] + 'px'); b.style.setProperty('--c', T.c[cfg.c]);
+      b.onclick = () => { cfg.w = j; saveUi(); ui(); }; return b;
+    }));
+  }
+  $('#penOnly').setAttribute('aria-pressed', st.penOnly);
+  view.dataset.tool = st.tool;
+}
+const pick = t => { st.tool = t; saveUi(); ui(); };
+toolBtns.forEach(b => b.onclick = () => pick(b.dataset.t));
+$('#penOnly').onclick = () => { st.penOnly = !st.penOnly; saveUi(); ui(); toast(st.penOnly ? '펜으로만 그려요. 손가락은 스크롤과 확대만 해요' : '손가락으로도 그려요'); };
+$('#zin').onclick = () => setZoom(zoom * 1.2);
+$('#zout').onclick = () => setZoom(zoom / 1.2);
+$('#undo').onclick = undo; $('#redo').onclick = redo; $('#exp').onclick = exportPdf;
+$('#homeBtn').onclick = showHome;
+$('#openBtn').onclick = () => $('#file').click();
+$('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) openFile(f); });
+addEventListener('keydown', e => {
+  if (!pdf) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod || e.altKey) return;
+  const m = { p: 'pen', h: 'hl', u: 'ul', e: 'er', v: 'hand' };
+  if (m[k]) pick(m[k]);
+  else if (k === '+' || k === '=') setZoom(zoom * 1.2);
+  else if (k === '-') setZoom(zoom / 1.2);
+});
+
+ui();
+DB.open().then(showRecent);
+}
+</script>
+</body>
+</html>

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>대본 필기장</title>
 <meta name="description" content="PDF 대본에 펜으로 필기하고 밑줄과 형광펜을 긋는 가벼운 웹앱. 필기는 브라우저에 자동 저장되고, 필기를 합친 PDF로 내보낼 수 있다.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fbfbf2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16262f" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -30,6 +36,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .b{height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--land);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:15px;white-space:nowrap}
 .b:disabled{opacity:.35;cursor:default}
 .b.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:800}
+#fs .fs-off,#fs[aria-pressed=true] .fs-on{display:none}#fs[aria-pressed=true] .fs-off{display:inline}
 @media(max-width:640px){#top h1,#status,.b .t{display:none}}
 </style>
 <header id="top">
@@ -39,6 +46,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
   <span id="status"></span>
   <button class="b hidden" id="undo" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button class="b hidden" id="redo" aria-label="다시 하기" title="다시 하기 (Ctrl+Y)" disabled><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <button class="b hidden" id="fs" aria-label="전체화면" title="전체화면"><svg class="i" viewBox="0 0 24 24"><path class="fs-on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fs-off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
   <button class="b pri hidden" id="exp" aria-label="PDF로 내보내기" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span class="t">PDF 내보내기</span></button>
   <input type="file" id="file" accept="application/pdf,.pdf" hidden>
 </header>
@@ -574,6 +582,19 @@ $('#zin').onclick = () => setZoom(zoom * 1.2);
 $('#zout').onclick = () => setZoom(zoom / 1.2);
 $('#undo').onclick = undo; $('#redo').onclick = redo; $('#exp').onclick = exportPdf;
 $('#homeBtn').onclick = showHome;
+
+// ---------- 전체화면 ----------
+// 홈 화면 앱(display: fullscreen)으로 열었으면 이미 전체화면이라 버튼을 숨긴다
+const fsBtn = $('#fs');
+const fsUpd = () => { const on = !!document.fullscreenElement; fsBtn.setAttribute('aria-pressed', on); fsBtn.setAttribute('aria-label', on ? '전체화면 끝내기' : '전체화면'); fsBtn.title = fsBtn.getAttribute('aria-label'); };
+if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen)').matches) {
+  fsBtn.classList.remove('hidden'); fsUpd();
+  document.addEventListener('fullscreenchange', fsUpd);
+  fsBtn.onclick = async () => {
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); }
+    catch (e) { toast('전체화면으로 바꾸지 못했어요'); }
+  };
+}
 $('#openBtn').onclick = () => $('#file').click();
 $('#file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 addEventListener('dragover', e => e.preventDefault());

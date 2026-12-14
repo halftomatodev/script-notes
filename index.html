@@ -11,9 +11,8 @@
 <meta name="theme-color" content="#fbfbf2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16262f" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;800&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Overpass;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/fonts/overpass-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#16262f);--ink:light-dark(#13242e,#e8efe9);--line:light-dark(#d5dccf,#2a3d48);--soft:light-dark(#e6ece0,#22343e);--mute:light-dark(#4d5f68,#9fb1b9);--acc:#d6127e}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -125,6 +124,12 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tg[aria-pressed=true]{background:var(--ink);color:var(--land);border-color:var(--ink)}
 #zv{font-size:13px;width:46px;text-align:center}
 .sep{width:1px;height:36px;background:var(--line);flex:none}
+body.bare #top,body.bare #dock{display:none!important}
+body.bare #view{top:0}
+#mini{position:fixed;top:10px;right:10px;display:flex;gap:6px;z-index:6}
+#mini .b{opacity:.5;box-shadow:0 2px 10px rgba(13,28,36,.2);transition:opacity .15s}
+#mini .b:hover,#mini .b:focus-visible{opacity:1}
+#mini .b:disabled{opacity:.2}
 #toast{position:fixed;left:50%;top:68px;transform:translate(-50%,-8px);background:var(--ink);color:var(--land);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:calc(100% - 32px)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -146,13 +151,20 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
     <span id="zv">100%</span>
     <button class="b" id="zin" aria-label="확대"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
+  <span class="sep"></span>
+  <div class="grp"><button class="tool" id="bareBtn" title="도구 숨기기 (Esc로 다시 보기)"><svg class="i" viewBox="0 0 24 24"><path d="m3 3 18 18M10.6 6.1Q11.3 6 12 6c5 0 9 6 9 6a17 17 0 0 1-2.8 3.4M6.6 6.6C4.1 8.3 3 12 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>숨기기</button></div>
 </nav>
+<div id="mini" class="hidden">
+  <button class="b" id="mUndo" aria-label="되돌리기" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="b" id="mShow" aria-label="도구 보이기" title="도구 보이기"><svg class="i" viewBox="0 0 24 24"><path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
+</div>
 <div id="toast" role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
 <script>
+// pdf.js 렌더링은 별도 워커 스레드에서 돌려 펜 입력이 끊기지 않게 한다
+if (typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 {
 const $ = s => document.querySelector(s);
 const view = $('#view'), pagesEl = $('#pages'), home = $('#home'), dock = $('#dock');
@@ -250,7 +262,7 @@ async function openSaved(key) {
   await load({ key, name: (n && n.name) || key.split('|')[0], bytes: f.bytes }, n && n.strokes);
 }
 async function load(d, strokes) {
-  if (typeof pdfjsLib === 'undefined') { toast('PDF 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요'); return; }
+  if (typeof pdfjsLib === 'undefined') { toast('PDF 라이브러리를 불러오지 못했어요. 페이지를 새로고침해 주세요'); return; }
   await flush();
   setStatus('여는 중…');
   try {
@@ -273,7 +285,16 @@ function closeDoc() {
   pageEls.forEach(p => p.task && p.task.cancel()); pageEls = []; pagesEl.replaceChildren();
   if (pdf) pdf.destroy(); pdf = null; doc = null;
 }
+// 도구 숨기기: 위쪽 막대와 도구 막대를 감추고, 구석에 되돌리기와 도구 보이기만 남긴다
+function setBare(on) {
+  if (on === document.body.classList.contains('bare')) return;
+  const y = view.scrollTop;
+  document.body.classList.toggle('bare', on); $('#mini').classList.toggle('hidden', !on);
+  // 위쪽 막대 높이만큼 스크롤을 옮겨 대본이 화면에서 제자리에 있게 한다
+  view.scrollTop = y + (on ? -56 : 56);
+}
 async function showHome() {
+  setBare(false);
   await flush(); closeDoc();
   view.classList.add('hidden'); dock.classList.add('hidden'); home.classList.remove('hidden');
   ['#homeBtn', '#undo', '#redo', '#exp'].forEach(s => $(s).classList.add('hidden')); $('#name').textContent = ''; setStatus('');
@@ -501,7 +522,7 @@ view.addEventListener('wheel', e => {
 }, { passive: false });
 
 // ---------- 되돌리기 ----------
-function updUR() { $('#undo').disabled = !undoS.length; $('#redo').disabled = !redoS.length; }
+function updUR() { $('#undo').disabled = $('#mUndo').disabled = !undoS.length; $('#redo').disabled = !redoS.length; }
 function push(x) { undoS.push(x); if (undoS.length > 300) undoS.shift(); redoS = []; updUR(); save(); }
 function apply(x, back) {
   if (x.a === 'add') { if (back) S[x.pg] = S[x.pg].filter(s => s !== x.s); else S[x.pg].push(x.s); drawLayers(x.pg); return; }
@@ -580,7 +601,9 @@ toolBtns.forEach(b => b.onclick = () => pick(b.dataset.t));
 $('#penOnly').onclick = () => { st.penOnly = !st.penOnly; saveUi(); ui(); toast(st.penOnly ? '펜으로만 그려요. 손가락은 스크롤과 확대만 해요' : '손가락으로도 그려요'); };
 $('#zin').onclick = () => setZoom(zoom * 1.2);
 $('#zout').onclick = () => setZoom(zoom / 1.2);
-$('#undo').onclick = undo; $('#redo').onclick = redo; $('#exp').onclick = exportPdf;
+$('#undo').onclick = $('#mUndo').onclick = undo; $('#redo').onclick = redo; $('#exp').onclick = exportPdf;
+$('#bareBtn').onclick = () => setBare(true);
+$('#mShow').onclick = () => setBare(false);
 $('#homeBtn').onclick = showHome;
 
 // ---------- 전체화면 ----------
@@ -605,7 +628,8 @@ addEventListener('keydown', e => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod || e.altKey) return;
-  const m = { p: 'pen', h: 'hl', u: 'ul', e: 'er', v: 'hand' };
+  if (k === 'escape') { setBare(false); return; }
+  const m ={ p: 'pen', h: 'hl', u: 'ul', e: 'er', v: 'hand' };
   if (m[k]) pick(m[k]);
   else if (k === '+' || k === '=') setZoom(zoom * 1.2);
   else if (k === '-') setZoom(zoom / 1.2);
@@ -613,6 +637,15 @@ addEventListener('keydown', e => {
 
 ui();
 DB.open().then(showRecent);
+
+// ---------- 오프라인 ----------
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e));
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('새 버전을 받았어요. 앱을 다시 열면 적용돼요'); });
+}
+// 저장 공간이 부족할 때 브라우저가 필기를 지우지 않도록 요청
+if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
 }
 </script>
 </body>

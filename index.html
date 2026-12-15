@@ -161,11 +161,21 @@ body.bare #view{top:0}
 </div>
 <div id="toast" role="status"></div>
 
-<script src="vendor/pdf.min.js"></script>
-<script src="vendor/pdf-lib.min.js"></script>
 <script>
+// PDF 라이브러리는 첫 화면을 띄운 뒤에 받는다. 인터넷이 느려도 첫 화면이 바로 뜨게 하려는 것.
+const libs = {};
+function lib(src, name) {
+  if (window[name]) return Promise.resolve(window[name]);
+  return libs[src] || (libs[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src;
+    s.onload = () => window[name] ? res(window[name]) : rej(new Error(src));
+    s.onerror = () => { delete libs[src]; s.remove(); rej(new Error(src)); };
+    document.head.append(s);
+  }));
+}
 // pdf.js 렌더링은 별도 워커 스레드에서 돌려 펜 입력이 끊기지 않게 한다
-if (typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+const loadPdfjs = () => lib('vendor/pdf.min.js', 'pdfjsLib').then(L => { L.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; return L; });
+const loadPdfLib = () => lib('vendor/pdf-lib.min.js', 'PDFLib');
 {
 const $ = s => document.querySelector(s);
 const view = $('#view'), pagesEl = $('#pages'), home = $('#home'), dock = $('#dock');
@@ -263,9 +273,9 @@ async function openSaved(key) {
   await load({ key, name: (n && n.name) || key.split('|')[0], bytes: f.bytes }, n && n.strokes);
 }
 async function load(d, strokes) {
-  if (typeof pdfjsLib === 'undefined') { toast('PDF 라이브러리를 불러오지 못했어요. 페이지를 새로고침해 주세요'); return; }
   await flush();
   setStatus('여는 중…');
+  try { await loadPdfjs(); } catch (e) { setStatus(''); toast('PDF 라이브러리를 불러오지 못했어요. 인터넷이 될 때 다시 해 주세요'); return; }
   try {
     const p = await pdfjsLib.getDocument({ data: new Uint8Array(d.bytes.slice(0)) }).promise;
     closeDoc();
@@ -562,7 +572,7 @@ async function buildPdf() {
 }
 async function exportPdf() {
   if (!doc) return;
-  if (typeof PDFLib === 'undefined') { toast('내보내기 라이브러리를 불러오지 못했어요'); return; }
+  try { await loadPdfLib(); } catch (e) { toast('내보내기 라이브러리를 불러오지 못했어요. 인터넷이 될 때 다시 해 주세요'); return; }
   const btn = $('#exp'); btn.disabled = true; setStatus('PDF 만드는 중…');
   try {
     const bytes = await buildPdf();
@@ -638,6 +648,8 @@ addEventListener('keydown', e => {
 
 ui();
 DB.open().then(showRecent);
+// 첫 화면을 띄운 뒤 라이브러리를 미리 받아 둔다 (실패해도 대본을 열 때 다시 받는다)
+addEventListener('load', () => setTimeout(() => { loadPdfjs().catch(() => {}); loadPdfLib().catch(() => {}); }, 300));
 
 // ---------- 오프라인 ----------
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

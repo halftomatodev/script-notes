@@ -1,6 +1,6 @@
 // 대본 필기장 서비스 워커: 앱 파일을 기기에 저장해 두고 오프라인에서도 연다.
 // 앱 파일을 고쳐서 배포할 때는 VERSION을 올려야 기기에 새 파일이 내려간다.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = 'script-notes-' + VERSION;
 const FILES = [
   './',
@@ -17,7 +17,7 @@ const FILES = [
 
 // 인터넷이 불안정하면 응답이 끝없이 늦어질 수 있어서, 기다리는 시간에 상한을 둔다.
 // 저장소 조회가 멈춰도 앱이 시작 화면에 갇히지 않게 저장소 조회에도 상한을 둔다.
-const NET_WAIT = 6000, CACHE_WAIT = 3000, INSTALL_WAIT = 30000;
+const NET_WAIT = 6000, CACHE_WAIT = 3000, INSTALL_WAIT = 180000;
 
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const fromNet = (req, ms) => {
@@ -81,7 +81,7 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const hit = await fromCache(req, { ignoreSearch: true });
     if (hit) return hit;
-    try { return keep(req, await fromNet(req, NET_WAIT * 3)); }
+    try { return keep(req, await fromNet(req, 60000)); }
     catch (err) { return new Response('', { status: 504, statusText: 'offline' }); }
   })());
 });
